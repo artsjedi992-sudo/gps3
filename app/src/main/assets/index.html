@@ -245,47 +245,69 @@ function processExcelBuffer(buf, filename) {
 }
 
 function startVoice() {
+  var btn = document.getElementById('mic-btn');
+  // Ако сме в Android app - използвай нативен Speech Recognition
+  if (window.AndroidFS && typeof window.AndroidFS.startVoiceRecognition === 'function') {
+    btn.style.color = '#e94560';
+    btn.style.borderColor = '#e94560';
+    btn.innerHTML = '&#9210;';
+    window.AndroidFS.startVoiceRecognition();
+    // Бутонът се връща след receiveVoiceResult()
+    setTimeout(function() {
+      btn.style.color = '#eee';
+      btn.style.borderColor = '#0f3460';
+      btn.innerHTML = '&#127908;';
+    }, 5000);
+    return;
+  }
+  // Браузър - използвай Web Speech API
   var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    alert('Браузърът не поддържа гласово въвеждане. Използвай Chrome или Edge.');
+    alert('Гласовото въвеждане не се поддържа в този браузър.');
     return;
   }
   var rec = new SpeechRecognition();
   rec.lang = 'bg-BG';
   rec.interimResults = false;
   rec.maxAlternatives = 1;
-
-  var btn = document.getElementById('mic-btn');
   btn.style.color = '#e94560';
   btn.style.borderColor = '#e94560';
-  btn.innerHTML = '&#9210;'; // запис
-
+  btn.innerHTML = '&#9210;';
   rec.onresult = function(e) {
     var text = e.results[0][0].transcript;
-    // Извади само цифрите
     var digits = text.replace(/[^0-9 ]/g, '').trim();
     document.getElementById('itn-input').value = digits || text;
     btn.style.color = '#4CAF50';
     btn.style.borderColor = '#4CAF50';
     btn.innerHTML = '&#127908;';
-    // Автоматично търси след гласово въвеждане
     if (digits) findAndShow();
   };
-
   rec.onerror = function(e) {
     btn.style.color = '#eee';
     btn.style.borderColor = '#0f3460';
     btn.innerHTML = '&#127908;';
     if (e.error !== 'no-speech') alert('Грешка: ' + e.error);
   };
-
   rec.onend = function() {
     btn.style.color = '#eee';
     btn.style.borderColor = '#0f3460';
     btn.innerHTML = '&#127908;';
   };
-
   rec.start();
+}
+
+// Получи резултат от Android нативен Speech Recognition
+function receiveVoiceResult(text) {
+  var btn = document.getElementById('mic-btn');
+  btn.style.color = '#4CAF50';
+  btn.style.borderColor = '#4CAF50';
+  btn.innerHTML = '&#127908;';
+  document.getElementById('itn-input').value = text;
+  setTimeout(function() {
+    btn.style.color = '#eee';
+    btn.style.borderColor = '#0f3460';
+  }, 1000);
+  if (text.trim()) findAndShow();
 }
 
 
