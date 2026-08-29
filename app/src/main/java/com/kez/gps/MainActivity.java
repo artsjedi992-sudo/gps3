@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -21,6 +23,8 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -28,6 +32,7 @@ public class MainActivity extends AppCompatActivity {
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQUEST = 1;
     private static final int PERMISSION_REQUEST = 2;
+    private static final int SPEECH_REQUEST = 3;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override
@@ -108,10 +113,34 @@ public class MainActivity extends AppCompatActivity {
         webView.loadUrl("file:///android_asset/index.html");
     }
 
-    // Получи резултата от файловия picker
+    // Получи резултата от файловия picker или speech recognition
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        // Speech recognition резултат
+        if (requestCode == SPEECH_REQUEST) {
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                ArrayList<String> results = data.getStringArrayListExtra(
+                        RecognizerIntent.EXTRA_RESULTS);
+                if (results != null && !results.isEmpty()) {
+                    final String spoken = results.get(0);
+                    // Извади само цифрите
+                    final String digits = spoken.replaceAll("[^0-9 ]", "").trim();
+                    final String toSend = digits.isEmpty() ? spoken : digits;
+                    webView.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            webView.loadUrl("javascript:receiveVoiceResult('" +
+                                    toSend.replace("'", "\\'") + "')");
+                        }
+                    });
+                }
+            }
+            return;
+        }
+
+        // Файлов picker резултат
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (filePathCallback == null) return;
             Uri[] results = null;
@@ -169,6 +198,27 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String getVersion() {
             return "Android " + Build.VERSION.RELEASE;
+        }
+
+        @JavascriptInterface
+        public void startVoiceRecognition() {
+            // Поискай разрешение за микрофон ако няма
+            if (ContextCompat.checkSelfPermission(MainActivity.this,
+                    Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(MainActivity.this,
+                        new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST);
+                return;
+            }
+            // Стартирай Android Speech Recognition
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bg-BG");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bg-BG");
+            intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Кажи ИТН номера...");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            startActivityForResult(intent, SPEECH_REQUEST);
         }
     }
 
